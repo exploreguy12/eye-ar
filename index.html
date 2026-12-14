@@ -91,27 +91,44 @@ $('start').onclick=start;
 const dg=new THREE.RingGeometry(0,.36,72,24),v=dg.attributes.position;
 for(let i=0;i<v.count;i++)v.setZ(i,.8*(v.getX(i)**2+v.getY(i)**2));
 const dome=new THREE.Mesh(dg,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));dome.visible=false;eye.add(dome);
-new GLTFLoader().load('eye.glb',g=>{const m=g.scene,extra=[],box=new THREE.Box3();
-// Three.js no longer reads this model's colour format, so copy the colours across
-m.traverse(o=>{if(!o.isMesh)return;const x=o.material,p=x.userData.gltfExtensions?.KHR_materials_pbrSpecularGlossiness;
-if(p){const f=p.diffuseFactor||[1,1,1,1];x.color.setRGB(f[0],f[1],f[2]);x.opacity=f[3];x.metalness=0;x.roughness=1-(p.glossinessFactor??1)*.5}
-if(/^(Bones|Skin)/.test(o.name))extra.push(o)});
-extra.forEach(o=>o.removeFromParent());m.updateMatrixWorld(true);
-// size and centre on the eyeball, not on the whole model
-m.traverse(o=>{if(o.isMesh&&/retina|Sclera|Choroid|Cornea|Lens/.test(o.name))box.expandByObject(o)});
-const size=box.getSize(new THREE.Vector3());
-const s=.65/Math.max(size.x,size.y,size.z);m.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-s);m.scale.multiplyScalar(s);
-const wrap=new THREE.Group();wrap.add(m);wrap.visible=!dome.visible;
-eye.children.filter(c=>c!==dome).forEach(c=>eye.remove(c));eye.add(wrap);$('menu').hidden=true;$('parts').hidden=true;$('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D'},undefined,()=>{});
-function anatomy(on){eye.children.forEach(m=>m.visible=(m===dome)!==on)}
+let model;const front=[],back=[];
+function anatomy(on){eye.children.forEach(m=>m.visible=(m===dome)!==on);
+if(model){model.visible=true;front.forEach(o=>o.visible=on);back.forEach(o=>o.visible=!on)}}
+const LOOK={Sclera:['Sclera',0xf1ece4],Choroid:['Choroid',0x7a3328],Optic_part_of_right_retina:['Retina',0xe8913f],Lens:['Lens',0xfff0b0,.85],Cornea1:['Cornea',0x9fd8ff,.35],
+Anterior_chamber:['Anterior chamber',0x9fdcd0,.3],Posterior_chamber:['Posterior chamber',0x9fdcd0,.25],Glasvocht:['Vitreous',0x8fa8e8,.18],straalvormig_lichaam:['Ciliary body',0x8a4a3a],
+Right_optic_nerve1:['Optic nerve',0xf4d27a],Right_optic_nerve2:['Optic nerve',0xe8d9a8,.35],Retinal_veins:['Retinal vessels',0x3a2a8c],Retinal_arteries:['Retinal vessels',0xc01c1c],
+Tarsal_plate_upper_eyelid:['Upper tarsal plate',0xd9a58c],Tarsal_plate_lower_eyelid:['Lower tarsal plate',0xd9a58c],Right_lacrimal_caniculus:['Lacrimal canaliculus',0xd9a58c]};
+Object.assign(info,{'Vitreous':'Clear gel filling most of the eye.','Ciliary body':'Makes aqueous humour and controls the lens shape.'});
+new GLTFLoader().load('eye.glb',g=>{
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),m=g.scene,pivot=new THREE.Group(),wrap=new THREE.Group();
+m.position.set(24.73,152.3,-1528.41);
+pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(.795,.067,.603),V(-.009,.995,-.1),V(-.607,.074,.792)).transpose());
+pivot.scale.setScalar(.024);pivot.add(m);wrap.add(pivot);wrap.updateMatrixWorld(true);
+const found=[],made={};m.traverse(o=>{if(o.isMesh)found.push(o)});
+for(const k in parts)delete parts[k];
+for(const o of found){const raw=o.material.name,look=LOOK[raw];if(!look){o.visible=false;continue}
+const [name,color,op]=look;o.material=made[raw]||=new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.6,transparent:!!op,opacity:op||1,depthWrite:!op});
+o.name=name;(parts[name]||=[]).push(o);
+if(name!=='Optic nerve')front.push(o);
+if(name==='Sclera'||name==='Choroid'){const geo=o.geometry,pos=geo.attributes.position,ix=geo.index.array,keep=[],q=V(0,0,0);
+for(let i=0;i<ix.length;i+=3){let x=0;for(let j=0;j<3;j++)x+=q.fromBufferAttribute(pos,ix[i+j]).applyMatrix4(o.matrixWorld).x/3;if(x<.08)keep.push(ix[i],ix[i+1],ix[i+2])}
+const c=o.clone();c.geometry=geo.clone();c.geometry.setIndex(keep);o.parent.add(c);back.push(c);parts[name].push(c)}}
+for(let i=0;i<v.count;i++){const px=v.getX(i)/.36,py=v.getY(i)/.36,r=Math.hypot(px,py),a=r*1.15,s=r?Math.sin(a)/r:0;
+v.setXYZ(i,-.246*Math.cos(a),.246*s*py,-.246*s*px)}
+v.needsUpdate=true;dg.computeBoundingSphere();
+const showPhoto=dome.visible;eye.children.filter(c=>c!==dome).forEach(c=>eye.remove(c));eye.add(wrap);model=wrap;anatomy(!showPhoto);
+for(const b of [...$('parts').children])if(!parts[b.textContent])b.remove();
+for(const n of ['Vitreous','Ciliary body']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>pick(n);$('parts').append(b)}
+$('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D'},undefined,()=>$('info').textContent='Could not load eye.glb');
 function load(src,label){new THREE.TextureLoader().load(src,tex=>{tex.colorSpace=THREE.SRGBColorSpace;
 const {width:w,height:h}=tex.image;tex.repeat.set(Math.min(1,h/w),Math.min(1,w/h));tex.offset.set((1-tex.repeat.x)/2,(1-tex.repeat.y)/2);
 dome.material.map=tex;dome.material.needsUpdate=true;anatomy(false);
 if(!frozen&&!anchor.group.visible)$('show').onclick();else eye.rotation.set(0,0,0);
+if(model)eye.rotation.y=-1.15;
 $('info').textContent=label;$('cases').hidden=true},undefined,()=>$('info').textContent='Could not load this photo. Check your internet, or use Pick from phone.')}
 for(const [label,src,note] of [["Normal", "https://upload.wikimedia.org/wikipedia/commons/3/37/Fundus_photograph_of_normal_right_eye.jpg", "Look for: pink disc with clear margins, veins darker and wider than arteries, macula at the centre.\nPhoto: Mikael Häggström, CC0"], ["NPDR", "https://upload.wikimedia.org/wikipedia/commons/c/cb/Fundus_retinopathy_EDA03.JPG", "Background diabetic retinopathy. Look for: microaneurysms, dot-blot haemorrhages, hard exudates. No new vessels.\nPhoto: National Eye Institute, public domain"], ["PDR", "https://upload.wikimedia.org/wikipedia/commons/9/9f/Fundus_Proliferative_retinopathy_EDA01.JPG", "Proliferative diabetic retinopathy. Look for: new vessels, fibrous tissue, preretinal or vitreous haemorrhage.\nPhoto: National Eye Institute, public domain"], ["Scatter laser", "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fundus_photo_showing_scatter_laser_surgery_for_diabetic_retinopathy_EDA09.JPG", "Panretinal photocoagulation. Look for: many laser scars across the peripheral retina, sparing the macula.\nPhoto: National Eye Institute, public domain"], ["Focal laser", "https://upload.wikimedia.org/wikipedia/commons/1/1a/Fundus_photo_showing_focal_laser_surgery_for_diabetic_retinopathy_EDA10.JPG", "Focal laser for diabetic macular disease. Look for: small laser marks near the macula and any exudates.\nPhoto: National Eye Institute, public domain"], ["Pick from phone"], ["Anatomy"]]){
 const b=document.createElement('button');b.textContent=label;$('cases').append(b);
-b.onclick=()=>{if(src)load(src,label+': '+note);else if(label=='Anatomy'){anatomy(true);$('info').textContent='';$('cases').hidden=true}else $('file').click()}}
+b.onclick=()=>{if(src)load(src,label+': '+note);else if(label=='Anatomy'){anatomy(true);eye.rotation.set(0,0,0);$('info').textContent='';$('cases').hidden=true}else $('file').click()}}
 $('file').onchange=e=>{const f=e.target.files[0];if(f)load(URL.createObjectURL(f),f.name)};
 $('fundus').onclick=()=>$('cases').hidden=!$('cases').hidden;
 $('menu').onclick=()=>$('parts').hidden=!$('parts').hidden;
@@ -136,9 +153,10 @@ ar.onpointercancel=e=>pts.delete(e.pointerId);
 ar.onpointerup=e=>{pts.delete(e.pointerId);if(moved>8||!mindar)return;
 const b=mindar.renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();
 ray.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),mindar.camera);
-const hit=ray.intersectObject(eye,true)[0];if(!hit||dome.visible)return;
+const seen=o=>!o||o.visible&&seen(o.parent);
+const hit=ray.intersectObject(eye,true).find(h=>seen(h.object));if(!hit||hit.object===dome)return;
 const k=Object.keys(parts).find(k=>parts[k].includes(hit.object));
-if(k)pick(k);else $('info').textContent=hit.object.name.replace(/_/g,' ')};
+if(info[k])pick(k);else $('info').textContent=hit.object.name.replace(/_/g,' ')};
 </script>
 </body>
 </html>
