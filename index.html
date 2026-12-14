@@ -91,7 +91,15 @@ $('start').onclick=start;
 const dg=new THREE.RingGeometry(0,.36,72,24),v=dg.attributes.position;
 for(let i=0;i<v.count;i++)v.setZ(i,.8*(v.getX(i)**2+v.getY(i)**2));
 const dome=new THREE.Mesh(dg,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));dome.visible=false;eye.add(dome);
-new GLTFLoader().load('eye.glb',g=>{const m=g.scene,box=new THREE.Box3().setFromObject(m),size=box.getSize(new THREE.Vector3());
+new GLTFLoader().load('eye.glb',g=>{const m=g.scene,extra=[],box=new THREE.Box3();
+// Three.js no longer reads this model's colour format, so copy the colours across
+m.traverse(o=>{if(!o.isMesh)return;const x=o.material,p=x.userData.gltfExtensions?.KHR_materials_pbrSpecularGlossiness;
+if(p){const f=p.diffuseFactor||[1,1,1,1];x.color.setRGB(f[0],f[1],f[2]);x.opacity=f[3];x.metalness=0;x.roughness=1-(p.glossinessFactor??1)*.5}
+if(/^(Bones|Skin)/.test(o.name))extra.push(o)});
+extra.forEach(o=>o.removeFromParent());m.updateMatrixWorld(true);
+// size and centre on the eyeball, not on the whole model
+m.traverse(o=>{if(o.isMesh&&/retina|Sclera|Choroid|Cornea|Lens/.test(o.name))box.expandByObject(o)});
+const size=box.getSize(new THREE.Vector3());
 const s=.65/Math.max(size.x,size.y,size.z);m.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-s);m.scale.multiplyScalar(s);
 const wrap=new THREE.Group();wrap.add(m);wrap.visible=!dome.visible;
 eye.children.filter(c=>c!==dome).forEach(c=>eye.remove(c));eye.add(wrap);$('menu').hidden=true;$('parts').hidden=true;$('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D'},undefined,()=>{});
