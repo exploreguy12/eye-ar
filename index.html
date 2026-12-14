@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font:1
 #parts{display:flex;gap:8px;overflow-x:auto}
 button{font:inherit;color:#fff;background:#223;border:1px solid #667;border-radius:8px;padding:9px 14px;white-space:nowrap}
 button[aria-pressed=true]{background:#2447d6}
-#info{margin:0 0 6px}
+#info{margin:0 0 6px;white-space:pre-line}
 #parts[hidden],#cases[hidden]{display:none}
 #cases{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 </style>
@@ -100,10 +100,10 @@ function load(src,label){new THREE.TextureLoader().load(src,tex=>{tex.colorSpace
 const {width:w,height:h}=tex.image;tex.repeat.set(Math.min(1,h/w),Math.min(1,w/h));tex.offset.set((1-tex.repeat.x)/2,(1-tex.repeat.y)/2);
 dome.material.map=tex;dome.material.needsUpdate=true;anatomy(false);
 if(!frozen&&!anchor.group.visible)$('show').onclick();else eye.rotation.set(0,0,0);
-$('info').textContent=label;$('cases').hidden=true},undefined,()=>$('info').textContent='Photo missing: upload '+src+' to your repository.')}
-for(const [label,src] of [['Normal','normal.jpg'],['Diabetic retinopathy with NVE','dr.jpg'],['Commotio retinae','commotio.jpg'],['Fleck retina','fleck.jpg'],['Laser barrage','laser.jpg'],['Pick from phone'],['Anatomy']]){
+$('info').textContent=label;$('cases').hidden=true},undefined,()=>$('info').textContent='Could not load this photo. Check your internet, or use Pick from phone.')}
+for(const [label,src,note] of [["Normal", "https://upload.wikimedia.org/wikipedia/commons/3/37/Fundus_photograph_of_normal_right_eye.jpg", "Look for: pink disc with clear margins, veins darker and wider than arteries, macula at the centre.\nPhoto: Mikael Häggström, CC0"], ["NPDR", "https://upload.wikimedia.org/wikipedia/commons/c/cb/Fundus_retinopathy_EDA03.JPG", "Background diabetic retinopathy. Look for: microaneurysms, dot-blot haemorrhages, hard exudates. No new vessels.\nPhoto: National Eye Institute, public domain"], ["PDR", "https://upload.wikimedia.org/wikipedia/commons/9/9f/Fundus_Proliferative_retinopathy_EDA01.JPG", "Proliferative diabetic retinopathy. Look for: new vessels, fibrous tissue, preretinal or vitreous haemorrhage.\nPhoto: National Eye Institute, public domain"], ["Scatter laser", "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fundus_photo_showing_scatter_laser_surgery_for_diabetic_retinopathy_EDA09.JPG", "Panretinal photocoagulation. Look for: many laser scars across the peripheral retina, sparing the macula.\nPhoto: National Eye Institute, public domain"], ["Focal laser", "https://upload.wikimedia.org/wikipedia/commons/1/1a/Fundus_photo_showing_focal_laser_surgery_for_diabetic_retinopathy_EDA10.JPG", "Focal laser for diabetic macular disease. Look for: small laser marks near the macula and any exudates.\nPhoto: National Eye Institute, public domain"], ["Pick from phone"], ["Anatomy"]]){
 const b=document.createElement('button');b.textContent=label;$('cases').append(b);
-b.onclick=()=>{if(src)load(src,label);else if(label=='Anatomy'){anatomy(true);$('info').textContent='';$('cases').hidden=true}else $('file').click()}}
+b.onclick=()=>{if(src)load(src,label+': '+note);else if(label=='Anatomy'){anatomy(true);$('info').textContent='';$('cases').hidden=true}else $('file').click()}}
 $('file').onchange=e=>{const f=e.target.files[0];if(f)load(URL.createObjectURL(f),f.name)};
 $('fundus').onclick=()=>$('cases').hidden=!$('cases').hidden;
 $('menu').onclick=()=>$('parts').hidden=!$('parts').hidden;
