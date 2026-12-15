@@ -22,7 +22,7 @@ button[aria-pressed=true]{background:#2447d6}
 </head>
 <body>
 <div id="ar"></div>
-<div id="top"><button id="start">Start camera</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="fundus" hidden>Fundus</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <span id="status"></span></div>
+<div id="top"><button id="start">Start camera</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="tags" hidden>Labels</button> <button id="fundus" hidden>Fundus</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <span id="status"></span></div>
 <div id="bottom"><p id="info"></p><div id="parts" hidden></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -88,18 +88,21 @@ $('show').hidden=false;$('fundus').hidden=false;
 }
 function place(){eye.position.set(0,0,.3);eye.rotation.set(0,0,0);size=1;eye.scale.setScalar(1)}
 $('start').onclick=start;
+$('tags').onclick=()=>{tagged=!tagged;if(dome.visible){anatomy(true)}labels.visible=tagged;eye.rotation.set(0,0,0);
+if(frozen)eye.scale.multiplyScalar(tagged?.6:1/.6);$('tags').setAttribute('aria-pressed',tagged)};
 const dg=new THREE.RingGeometry(0,.36,72,24),v=dg.attributes.position;
 for(let i=0;i<v.count;i++)v.setZ(i,.8*(v.getX(i)**2+v.getY(i)**2));
 const dome=new THREE.Mesh(dg,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));dome.visible=false;eye.add(dome);
 let model;const front=[],back=[];
-function anatomy(on){eye.children.forEach(m=>m.visible=(m===dome)!==on);
+const labels=new THREE.Group();let tagged=false;
+function anatomy(on){eye.children.forEach(m=>m.visible=(m===dome)!==on);labels.visible=on&&tagged;
 if(model){model.visible=true;front.forEach(o=>o.visible=on);back.forEach(o=>o.visible=!on)}}
 const LOOK={Sclera:['Sclera',0xf1ece4],Choroid:['Choroid',0x7a3328],Optic_part_of_right_retina:['Retina',0xe8913f],Lens:['Lens',0xfff0b0,.85],Cornea1:['Cornea',0x9fd8ff,.35],
 Anterior_chamber:['Anterior chamber',0x9fdcd0,.3],Posterior_chamber:['Posterior chamber',0x9fdcd0,.25],Glasvocht:['Vitreous',0x8fa8e8,.18],straalvormig_lichaam:['Ciliary body',0x8a4a3a],
 Right_optic_nerve1:['Optic nerve',0xf4d27a],Right_optic_nerve2:['Optic nerve',0xe8d9a8,.35],Retinal_veins:['Retinal vessels',0x3a2a8c],Retinal_arteries:['Retinal vessels',0xc01c1c],
 Tarsal_plate_upper_eyelid:['Upper tarsal plate',0xd9a58c],Tarsal_plate_lower_eyelid:['Lower tarsal plate',0xd9a58c],Right_lacrimal_caniculus:['Lacrimal canaliculus',0xd9a58c]};
 Object.assign(info,{'Vitreous':'Clear gel filling most of the eye.','Ciliary body':'Makes aqueous humour and controls the lens shape.'});
-new GLTFLoader().load('eye.glb',g=>{
+new GLTFLoader().load('eye.glb?v=3',g=>{
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),m=g.scene,pivot=new THREE.Group(),wrap=new THREE.Group();
 m.position.set(24.73,152.3,-1528.41);
 pivot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(.795,.067,.603),V(-.009,.995,-.1),V(-.607,.074,.792)).transpose());
@@ -107,7 +110,7 @@ pivot.scale.setScalar(.024);pivot.add(m);wrap.add(pivot);wrap.updateMatrixWorld(
 const found=[],made={};m.traverse(o=>{if(o.isMesh)found.push(o)});
 for(const k in parts)delete parts[k];
 for(const o of found){const raw=o.material.name,look=LOOK[raw];if(!look){o.visible=false;continue}
-const [name,color,op]=look;o.material=made[raw]||=new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.6,transparent:!!op,opacity:op||1,depthWrite:!op});
+const [name,color,op]=look;o.material=made[raw]||=new THREE.MeshStandardMaterial({map:o.material.map||null,color:o.material.map||o.geometry.attributes.color?0xffffff:color,vertexColors:!!o.geometry.attributes.color,side:THREE.DoubleSide,roughness:.6,transparent:!!op,opacity:op||1,depthWrite:!op});
 o.name=name;(parts[name]||=[]).push(o);
 if(name!=='Optic nerve')front.push(o);
 if(name==='Sclera'||name==='Choroid'){const geo=o.geometry,pos=geo.attributes.position,ix=geo.index.array,keep=[],q=V(0,0,0);
@@ -117,9 +120,17 @@ for(let i=0;i<v.count;i++){const px=v.getX(i)/.36,py=v.getY(i)/.36,r=Math.hypot(
 v.setXYZ(i,-.246*Math.cos(a),.246*s*py,-.246*s*px)}
 v.needsUpdate=true;dg.computeBoundingSphere();
 const showPhoto=dome.visible;eye.children.filter(c=>c!==dome).forEach(c=>eye.remove(c));eye.add(wrap);model=wrap;anatomy(!showPhoto);
+for(const [text,a,side,y] of [['Cornea',[.33,.02,0],1,.11],['Iris',[.21,.1,-.02],1,.22],['Lens',[.17,0,0],1,-.01],['Ciliary body',[.17,-.15,-.03],1,-.15],['Vitreous',[.02,-.06,-.1],1,-.28],
+['Sclera',[-.08,.29,-.02],-1,.3],['Retinal vessels',[-.14,.12,-.17],-1,.19],['Macula (fovea)',[-.248,0,-.03],-1,.08],['Optic disc, C/D 0.3',[-.229,0,-.094],-1,-.03],['Optic nerve',[-.36,-.02,-.11],-1,-.14],['Choroid',[-.18,-.19,0],-1,-.25],['Retina',[-.07,-.245,0],-1,-.36]]){
+const c=document.createElement('canvas');c.width=512;c.height=80;const x=c.getContext('2d');x.fillStyle='#000c';x.fillRect(0,0,512,80);x.fillStyle='#fff';x.font='bold 46px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillText(text,256,42,500);
+const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false}));tag.scale.set(.24,.0375,1);tag.position.set(side*.52,y,.05);tag.renderOrder=2;
+const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a),new THREE.Vector3(side*.4,y,.05)]),new THREE.LineBasicMaterial({color:0xffffff,depthTest:false}));line.renderOrder=1;
+labels.add(line,tag)}
+eye.add(labels);labels.visible=false;$('tags').hidden=false;
 for(const b of [...$('parts').children])if(!parts[b.textContent])b.remove();
 for(const n of ['Vitreous','Ciliary body']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>pick(n);$('parts').append(b)}
-$('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D'},undefined,()=>$('info').textContent='Could not load eye.glb');
+$('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D (colours and retina detail modified)'},undefined,()=>$('info').textContent='Could not load eye.glb');
 function load(src,label){new THREE.TextureLoader().load(src,tex=>{tex.colorSpace=THREE.SRGBColorSpace;
 const {width:w,height:h}=tex.image;tex.repeat.set(Math.min(1,h/w),Math.min(1,w/h));tex.offset.set((1-tex.repeat.x)/2,(1-tex.repeat.y)/2);
 dome.material.map=tex;dome.material.needsUpdate=true;anatomy(false);
@@ -154,7 +165,7 @@ ar.onpointerup=e=>{pts.delete(e.pointerId);if(moved>8||!mindar)return;
 const b=mindar.renderer.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();
 ray.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),mindar.camera);
 const seen=o=>!o||o.visible&&seen(o.parent);
-const hit=ray.intersectObject(eye,true).find(h=>seen(h.object));if(!hit||hit.object===dome)return;
+const hit=ray.intersectObject(eye,true).find(h=>h.object.isMesh&&seen(h.object));if(!hit||hit.object===dome)return;
 const k=Object.keys(parts).find(k=>parts[k].includes(hit.object));
 if(info[k])pick(k);else $('info').textContent=hit.object.name.replace(/_/g,' ')};
 </script>
