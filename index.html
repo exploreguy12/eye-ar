@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
 <title>Eye AR</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
@@ -17,12 +21,18 @@ button{font:inherit;color:#fff;background:#223;border:1px solid #667;border-radi
 button[aria-pressed=true]{background:#2447d6}
 #info{margin:0 0 6px;white-space:pre-line}
 #parts[hidden],#cases[hidden]{display:none}
-#cases{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#cases{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;max-height:45vh;overflow:auto}
+#top{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#info{max-height:30vh;overflow:auto}
+#unhide{display:none;position:fixed;z-index:11;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));opacity:.5;padding:6px 12px}
+.clean #top,.clean #bottom{display:none}.clean #unhide{display:block}
+@media (max-height:520px){#top,#bottom{padding:4px 8px}button{padding:5px 10px;font-size:14px}#info{margin:0 0 4px;font-size:14px}}
 </style>
 </head>
 <body>
 <div id="ar"></div>
-<div id="top"><button id="start">Start camera</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="tags" hidden>Labels</button> <button id="fundus" hidden>Fundus</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <span id="status"></span></div>
+<div id="top"><button id="start">Start camera</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="tags" hidden>Labels</button> <button id="fundus" hidden>Fundus</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <button id="fs">Fullscreen</button> <button id="hide">Hide menu</button> <span id="status"></span></div>
+<button id="unhide" aria-label="Show menu">&#9776;</button>
 <div id="bottom"><p id="info"></p><div id="parts" hidden></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -62,7 +72,11 @@ function pick(name){for(const k in parts)parts[k].forEach(m=>m.material.emissive
 $('info').textContent=name+': '+info[name];[...$('parts').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent==name))}
 for(const n in info){const b=document.createElement('button');b.textContent=n;b.onclick=()=>pick(n);$('parts').append(b)}
 
-let mindar,anchor,frozen=false,size=1;
+let dirty=0;const poke=(n=90)=>{dirty=Math.max(dirty,n)};
+['pointerdown','pointermove','click','resize','fullscreenchange','orientationchange'].forEach(e=>addEventListener(e,()=>poke(e=='pointermove'?8:90)));
+let mindar,anchor,frozen=false,size=1,tracking=true;
+function track(on){if(on===tracking||!mindar)return;try{if(on)mindar.controller.processVideo(mindar.video);else mindar.controller.stopProcessVideo();tracking=on}catch(e){}}
+function quality(hi){try{const r=mindar.renderer,v=new THREE.Vector2();r.getSize(v);r.setPixelRatio(hi?Math.min(devicePixelRatio,2):1);r.setSize(v.x,v.y,false);poke()}catch(e){}}
 async function start(){
 $('start').hidden=true;
 try{
@@ -82,12 +96,20 @@ anchor.onTargetFound=()=>{$('status').textContent='Locked';$('freeze').hidden=fa
 anchor.onTargetLost=()=>{if(!frozen){$('status').textContent='Point at the template';$('freeze').hidden=true}};
 await mindar.start();
 $('status').textContent='Point at the template';
-renderer.setAnimationLoop(()=>renderer.render(scene,camera));
+renderer.setAnimationLoop(()=>{if(!frozen||dirty-->0)renderer.render(scene,camera)});
 $('show').hidden=false;$('fundus').hidden=false;
 }catch(err){$('status').textContent='Could not start. Open over https and allow the camera. '+(err?.message||'');$('start').hidden=false}
 }
 function place(){eye.position.set(0,0,.3);eye.rotation.set(0,0,0);size=1;eye.scale.setScalar(1)}
 $('start').onclick=start;
+let wl;async function keepOn(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(wl&&document.visibilityState==='visible')keepOn()});
+$('fs').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen();try{screen.orientation.unlock()}catch(e){}}
+else{await document.documentElement.requestFullscreen({navigationUI:'hide'});try{await screen.orientation.lock('landscape')}catch(e){}keepOn()}}
+catch(e){$('status').textContent='Fullscreen is not available here. Use Add to Home screen instead.'}};
+document.addEventListener('fullscreenchange',()=>$('fs').textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen');
+$('hide').onclick=()=>document.body.classList.add('clean');$('unhide').onclick=()=>document.body.classList.remove('clean');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('tags').onclick=()=>{tagged=!tagged;if(dome.visible){anatomy(true)}labels.visible=tagged;eye.rotation.set(0,0,0);
 if(frozen)eye.scale.multiplyScalar(tagged?.6:1/.6);$('tags').setAttribute('aria-pressed',tagged)};
 const dg=new THREE.RingGeometry(0,.36,72,24),v=dg.attributes.position;
@@ -133,11 +155,11 @@ for(const n of ['Vitreous','Ciliary body']){const b=document.createElement('butt
 $('info').textContent='Model: Anatomy of the Eye by E-learning UMCG, CC BY-NC-SA, based on BodyParts3D (colours and retina detail modified)'},undefined,()=>$('info').textContent='Could not load eye.glb');
 function load(src,label){new THREE.TextureLoader().load(src,tex=>{tex.colorSpace=THREE.SRGBColorSpace;
 const {width:w,height:h}=tex.image;tex.repeat.set(Math.min(1,h/w),Math.min(1,w/h));tex.offset.set((1-tex.repeat.x)/2,(1-tex.repeat.y)/2);
-dome.material.map=tex;dome.material.needsUpdate=true;anatomy(false);
+dome.material.map=tex;dome.material.needsUpdate=true;poke();anatomy(false);
 if(!frozen&&!anchor.group.visible)$('show').onclick();else eye.rotation.set(0,0,0);
 if(model)eye.rotation.y=-1.15;
 $('info').textContent=label;$('cases').hidden=true},undefined,()=>$('info').textContent='Could not load this photo. Check your internet, or use Pick from phone.')}
-for(const [label,src,note] of [["Normal", "https://upload.wikimedia.org/wikipedia/commons/3/37/Fundus_photograph_of_normal_right_eye.jpg", "Look for: pink disc with clear margins, veins darker and wider than arteries, macula at the centre.\nPhoto: Mikael Häggström, CC0"], ["NPDR", "https://upload.wikimedia.org/wikipedia/commons/c/cb/Fundus_retinopathy_EDA03.JPG", "Background diabetic retinopathy. Look for: microaneurysms, dot-blot haemorrhages, hard exudates. No new vessels.\nPhoto: National Eye Institute, public domain"], ["PDR", "https://upload.wikimedia.org/wikipedia/commons/9/9f/Fundus_Proliferative_retinopathy_EDA01.JPG", "Proliferative diabetic retinopathy. Look for: new vessels, fibrous tissue, preretinal or vitreous haemorrhage.\nPhoto: National Eye Institute, public domain"], ["Scatter laser", "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fundus_photo_showing_scatter_laser_surgery_for_diabetic_retinopathy_EDA09.JPG", "Panretinal photocoagulation. Look for: many laser scars across the peripheral retina, sparing the macula.\nPhoto: National Eye Institute, public domain"], ["Focal laser", "https://upload.wikimedia.org/wikipedia/commons/1/1a/Fundus_photo_showing_focal_laser_surgery_for_diabetic_retinopathy_EDA10.JPG", "Focal laser for diabetic macular disease. Look for: small laser marks near the macula and any exudates.\nPhoto: National Eye Institute, public domain"], ["Pick from phone"], ["Anatomy"]]){
+for(const [label,src,note] of [["Normal", "https://upload.wikimedia.org/wikipedia/commons/3/37/Fundus_photograph_of_normal_right_eye.jpg", "Look for: pink disc with clear margins, veins darker and wider than arteries, macula at the centre.\nPhoto: Mikael Häggström, CC0"], ["NPDR", "https://upload.wikimedia.org/wikipedia/commons/c/cb/Fundus_retinopathy_EDA03.JPG", "Background diabetic retinopathy. Look for: microaneurysms, dot-blot haemorrhages, hard exudates. No new vessels.\nPhoto: National Eye Institute, public domain"], ["PDR", "https://upload.wikimedia.org/wikipedia/commons/9/9f/Fundus_Proliferative_retinopathy_EDA01.JPG", "Proliferative diabetic retinopathy. Look for: new vessels, fibrous tissue, preretinal or vitreous haemorrhage.\nPhoto: National Eye Institute, public domain"], ["Scatter laser", "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fundus_photo_showing_scatter_laser_surgery_for_diabetic_retinopathy_EDA09.JPG", "Panretinal photocoagulation. Look for: many laser scars across the peripheral retina, sparing the macula.\nPhoto: National Eye Institute, public domain"], ["Focal laser", "https://upload.wikimedia.org/wikipedia/commons/1/1a/Fundus_photo_showing_focal_laser_surgery_for_diabetic_retinopathy_EDA10.JPG", "Focal laser for diabetic macular disease. Look for: small laser marks near the macula and any exudates.\nPhoto: National Eye Institute, public domain"], ["Hypertensive", "https://upload.wikimedia.org/wikipedia/commons/f/ff/Hypertensiveretinopathy.jpg", "Hypertensive retinopathy. Look for: narrowed arterioles, arteriovenous nipping, flame haemorrhages, cotton wool spots, and disc swelling in severe cases.\nPhoto: Wikimedia Commons, see file page for author and licence: Hypertensiveretinopathy.jpg"], ["BRVO", "https://upload.wikimedia.org/wikipedia/commons/7/78/Branch_retinal_vein_occlusion.jpg", "Branch retinal vein occlusion. Look for: flame haemorrhages and oedema in one sector, along the blocked vein.\nPhoto: Wikimedia Commons, see file page for author and licence: Branch_retinal_vein_occlusion.jpg"], ["CRAO", "https://upload.wikimedia.org/wikipedia/commons/0/07/Cherry_red_spot_in_patient_with_central_retinal_artery_occlusion_%28CRAO%29.jpg", "Central retinal artery occlusion. Look for: pale, opaque retina with a cherry-red spot at the fovea, and narrowed arteries.\nPhoto: Wikimedia Commons, see file page for author and licence: Cherry_red_spot_in_patient_with_central_retinal_artery_occlusion_(CRAO).jpg"], ["RP mid-stage", "https://upload.wikimedia.org/wikipedia/commons/4/49/Fundus_of_patient_with_retinitis_pigmentosa%2C_mid_stage.jpg", "Retinitis pigmentosa, mid stage. Look for: bone-spicule pigment in the mid-periphery, attenuated vessels, preserved macula.\nPhoto: Christian Hamel, CC BY 2.0"], ["RP end-stage", "https://upload.wikimedia.org/wikipedia/commons/8/86/Fundus_of_patient_with_retinitis_pigmentosa%2C_end_stage.jpg", "Retinitis pigmentosa, end stage. Look for: pigment all over the retina, very thin vessels, pale disc.\nPhoto: Christian Hamel, CC BY 2.0"], ["Papilloedema", "https://upload.wikimedia.org/wikipedia/commons/a/a6/Fundal_photograph_showing_severe_papilloedema_in_the_right_eye.jpg", "Severe papilloedema. Look for: swollen, hyperaemic disc with blurred margins, obscured vessels and haemorrhages. Usually both eyes.\nPhoto: Bansal, Dabbs and Long, CC BY 2.0"], ["Pick from phone"], ["Anatomy"]]){
 const b=document.createElement('button');b.textContent=label;$('cases').append(b);
 b.onclick=()=>{if(src)load(src,label+': '+note);else if(label=='Anatomy'){anatomy(true);eye.rotation.set(0,0,0);$('info').textContent='';$('cases').hidden=true}else $('file').click()}}
 $('file').onchange=e=>{const f=e.target.files[0];if(f)load(URL.createObjectURL(f),f.name)};
@@ -146,9 +168,10 @@ $('menu').onclick=()=>$('parts').hidden=!$('parts').hidden;
 $('show').onclick=()=>{const {scene,camera,renderer}=mindar,d=1000;
 const ppu=renderer.domElement.clientHeight/(2*d*Math.tan(camera.fov*PI/360));
 place();scene.add(eye);eye.position.set(0,0,-d);eye.scale.setScalar(.85*Math.min(innerWidth,innerHeight*.75)/(.72*ppu));
-frozen=true;$('freeze').hidden=false;$('freeze').textContent='Back to scan';$('status').textContent='Drag to turn, pinch to zoom'};
+frozen=true;track(false);quality(true);$('freeze').hidden=false;$('freeze').textContent='Back to scan';$('status').textContent='Drag to turn, pinch to zoom'};
 $('freeze').onclick=()=>{frozen=!frozen;
 if(frozen){mindar.scene.attach(eye)}else{anchor.group.add(eye);place();$('freeze').hidden=!anchor.group.visible}
+if(frozen){track(false);quality(true)}else{track(true);quality(false)}
 $('freeze').textContent=frozen?'Unfreeze':'Freeze';$('status').textContent=frozen?'Frozen: drag to turn, pinch to zoom':''};
 
 const pts=new Map();let moved=0;
