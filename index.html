@@ -31,7 +31,7 @@ button[aria-pressed=true]{background:#2447d6}
 </head>
 <body>
 <div id="ar"></div>
-<div id="top"><button id="start">Start camera</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="tags" hidden>Labels</button> <button id="fundus" hidden>Fundus</button> <button id="cut" hidden>Cutaway</button> <button id="inside" hidden>Look inside</button> <button id="side" hidden>Right eye</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <button id="fs">Fullscreen</button> <button id="hide">Hide menu</button> <span id="status"></span></div>
+<div id="top"><button id="start">Scan template (AR)</button> <button id="plain">View without template</button> <button id="show" hidden>Show eye</button> <button id="freeze" hidden>Freeze</button> <button id="menu">Parts</button> <button id="tags" hidden>Labels</button> <button id="fundus" hidden>Fundus</button> <button id="cut" hidden>Cutaway</button> <button id="inside" hidden>Look inside</button> <button id="side" hidden>Right eye</button> <button id="bg" hidden>Dark background</button><div id="cases" hidden></div><input id="file" type="file" accept="image/*" hidden> <button id="fs">Fullscreen</button> <button id="hide">Hide menu</button> <span id="status"></span></div>
 <button id="unhide" aria-label="Show menu">&#9776;</button>
 <div id="bottom"><p id="info"></p><div id="parts" hidden></div></div>
 <script type="module">
@@ -78,7 +78,7 @@ let mindar,anchor,frozen=false,size=1,tracking=true,showMode=false,left=false,ba
 function track(on){if(on===tracking||!mindar)return;try{if(on)mindar.controller.processVideo(mindar.video);else mindar.controller.stopProcessVideo();tracking=on}catch(e){}}
 function quality(hi){try{const r=mindar.renderer,v=new THREE.Vector2();r.getSize(v);r.setPixelRatio(hi?Math.min(devicePixelRatio,2):1);r.setSize(v.x,v.y,false);poke()}catch(e){}}
 async function start(){
-$('start').hidden=true;
+$('start').hidden=true;$('plain').hidden=true;
 try{
 $('status').textContent='Loading…';
 await import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js');
@@ -97,11 +97,15 @@ anchor.onTargetLost=()=>{if(!frozen){$('status').textContent='Point at the templ
 await mindar.start();
 $('status').textContent='Point at the template';
 renderer.setAnimationLoop(()=>{if(!frozen||dirty-->0){lod();renderer.render(scene,camera)}});
-$('show').hidden=false;$('fundus').hidden=false;
-}catch(err){$('status').textContent='Could not start. Open over https and allow the camera. '+(err?.message||'');$('start').hidden=false}
+$('show').hidden=false;$('fundus').hidden=false;$('bg').hidden=false;
+}catch(err){$('status').textContent='Could not start. Open over https and allow the camera. '+(err?.message||'');$('start').hidden=false;$('plain').hidden=false}
 }
 function place(){eye.position.set(0,0,.3);eye.rotation.set(0,model&&!cut?-.5:0,0);size=1;eye.scale.setScalar(1)}
 $('start').onclick=start;
+let dark=false;
+function background(on){dark=on;if(mindar)mindar.video.style.visibility=on?'hidden':'visible';$('ar').style.background=on?'radial-gradient(circle at 50% 40%,#2a3550,#05070d)':'';$('bg').textContent=on?'Camera background':'Dark background';poke()}
+$('bg').onclick=()=>background(!dark);
+$('plain').onclick=async()=>{await start();if(mindar&&!$('show').hidden){$('show').onclick();background(true)}};
 const isIn=()=>showMode&&1000/Math.abs(eye.scale.x)<.3;
 function lod(){if(!model)return;const c=showMode?1000/Math.abs(eye.scale.x):9,anat=!dome.visible,inn=anat&&c<.3;
 const f=(k,th)=>(parts[k]||[]).forEach(o=>o.visible=anat&&c>th&&(!cut||!mirror.includes(o)));
